@@ -5,7 +5,6 @@ from main import app
 
 client = TestClient(app)
 
-
 class TestFastAPIApp(unittest.TestCase):
     def test_home(self):
         response = client.get("/")
@@ -32,6 +31,43 @@ class TestFastAPIApp(unittest.TestCase):
         deleted = client.delete(f"/users/{user_id}")
         self.assertEqual(deleted.status_code, 200)
 
+    def test_tasks_crud(self):
+        missing_owner = client.post(
+            "/tasks/",
+            json={"title": "Orphan task", "owner_id": 999999, "completed": False},
+        )
+        self.assertEqual(missing_owner.status_code, 404)
+
+        user = client.post(
+            "/users/", json={"name": "Task Owner", "role": "Backend"}
+        )
+        self.assertEqual(user.status_code, 200)
+        owner_id = user.json()["user"]["id"]
+
+        created = client.post(
+            "/tasks/",
+            json={"title": "Build API", "owner_id": owner_id, "completed": False},
+        )
+        self.assertEqual(created.status_code, 200)
+        task_id = created.json()["task"]["id"]
+
+        filtered = client.get(f"/tasks/?owner_id={owner_id}")
+        self.assertEqual(filtered.status_code, 200)
+        self.assertGreaterEqual(filtered.json()["total"], 1)
+
+        updated = client.put(
+            f"/tasks/{task_id}",
+            json={"title": "Build API v2", "owner_id": owner_id, "completed": True},
+        )
+        self.assertEqual(updated.status_code, 200)
+        self.assertTrue(updated.json()["task"]["completed"])
+
+        deleted_task = client.delete(f"/tasks/{task_id}")
+        self.assertEqual(deleted_task.status_code, 200)
+
+        deleted_user = client.delete(f"/users/{owner_id}")
+        self.assertEqual(deleted_user.status_code, 200)
+
     def test_auth_register_and_login(self):
         email = f"intern_{int(time.time())}@example.com"
         password = "strongpassword123"
@@ -51,7 +87,6 @@ class TestFastAPIApp(unittest.TestCase):
         )
         self.assertEqual(ok_login.status_code, 200)
         self.assertIn("access_token", ok_login.json())
-
 
 if __name__ == "__main__":
     unittest.main()
