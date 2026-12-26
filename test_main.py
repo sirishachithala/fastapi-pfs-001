@@ -1,4 +1,4 @@
-import time
+﻿import time
 import unittest
 from fastapi.testclient import TestClient
 from main import app
@@ -32,9 +32,24 @@ class TestFastAPIApp(unittest.TestCase):
         self.assertEqual(deleted.status_code, 200)
 
     def test_tasks_crud(self):
+        unauth = client.post(
+            "/tasks/",
+            json={"title": "No token", "owner_id": 1, "completed": False},
+        )
+        self.assertEqual(unauth.status_code, 401)
+
+        email = f"taskuser_{int(time.time())}@example.com"
+        password = "strongpassword123"
+        client.post("/auth/register", json={"email": email, "password": password})
+        token = client.post(
+            "/auth/login", json={"email": email, "password": password}
+        ).json()["access_token"]
+        headers = {"Authorization": f"Bearer {token}"}
+
         missing_owner = client.post(
             "/tasks/",
             json={"title": "Orphan task", "owner_id": 999999, "completed": False},
+            headers=headers,
         )
         self.assertEqual(missing_owner.status_code, 404)
 
@@ -47,6 +62,7 @@ class TestFastAPIApp(unittest.TestCase):
         created = client.post(
             "/tasks/",
             json={"title": "Build API", "owner_id": owner_id, "completed": False},
+            headers=headers,
         )
         self.assertEqual(created.status_code, 200)
         task_id = created.json()["task"]["id"]
@@ -58,11 +74,12 @@ class TestFastAPIApp(unittest.TestCase):
         updated = client.put(
             f"/tasks/{task_id}",
             json={"title": "Build API v2", "owner_id": owner_id, "completed": True},
+            headers=headers,
         )
         self.assertEqual(updated.status_code, 200)
         self.assertTrue(updated.json()["task"]["completed"])
 
-        deleted_task = client.delete(f"/tasks/{task_id}")
+        deleted_task = client.delete(f"/tasks/{task_id}", headers=headers)
         self.assertEqual(deleted_task.status_code, 200)
 
         deleted_user = client.delete(f"/users/{owner_id}")

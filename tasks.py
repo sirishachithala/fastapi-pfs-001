@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import Boolean, Column, ForeignKey, Integer, String
 from sqlalchemy.orm import Session
+from auth import get_current_user
 from database import Base, SessionLocal, UserDB, engine
 
 class TaskDB(Base):
@@ -37,7 +38,11 @@ def get_all_tasks(owner_id: int = None, db: Session = Depends(get_db)):
     return {"total": len(tasks), "tasks": tasks}
 
 @router.post("/")
-def create_task(task: TaskCreate, db: Session = Depends(get_db)):
+def create_task(
+    task: TaskCreate,
+    db: Session = Depends(get_db),
+    current_user: str = Depends(get_current_user),
+):
     owner = db.query(UserDB).filter(UserDB.id == task.owner_id).first()
     if not owner:
         raise HTTPException(status_code=404, detail="Owner user not found")
@@ -49,10 +54,19 @@ def create_task(task: TaskCreate, db: Session = Depends(get_db)):
     db.add(new_task)
     db.commit()
     db.refresh(new_task)
-    return {"message": "Task created!", "task": new_task}
+    return {
+        "message": "Task created!",
+        "created_by": current_user,
+        "task": new_task,
+    }
 
 @router.put("/{task_id}")
-def update_task(task_id: int, data: TaskCreate, db: Session = Depends(get_db)):
+def update_task(
+    task_id: int,
+    data: TaskCreate,
+    db: Session = Depends(get_db),
+    current_user: str = Depends(get_current_user),
+):
     task = db.query(TaskDB).filter(TaskDB.id == task_id).first()
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
@@ -64,13 +78,24 @@ def update_task(task_id: int, data: TaskCreate, db: Session = Depends(get_db)):
     task.owner_id = data.owner_id
     db.commit()
     db.refresh(task)
-    return {"message": "Task updated!", "task": task}
+    return {
+        "message": "Task updated!",
+        "updated_by": current_user,
+        "task": task,
+    }
 
 @router.delete("/{task_id}")
-def delete_task(task_id: int, db: Session = Depends(get_db)):
+def delete_task(
+    task_id: int,
+    db: Session = Depends(get_db),
+    current_user: str = Depends(get_current_user),
+):
     task = db.query(TaskDB).filter(TaskDB.id == task_id).first()
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
     db.delete(task)
     db.commit()
-    return {"message": f"Task with ID {task_id} deleted!"}
+    return {
+        "message": f"Task with ID {task_id} deleted!",
+        "deleted_by": current_user,
+    }
