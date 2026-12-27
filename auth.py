@@ -1,10 +1,11 @@
-import base64
+﻿import base64
 import hashlib
 import hmac
 import json
 import os
 import time
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
 from sqlalchemy import Column, Integer, String
 from sqlalchemy.orm import Session
@@ -24,6 +25,7 @@ class AccountDB(Base):
 Base.metadata.create_all(bind=engine)
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
+bearer_scheme = HTTPBearer(auto_error=False)
 
 
 def get_db():
@@ -59,6 +61,30 @@ def create_token(email: str) -> str:
     return f"{encoded}.{sig}"
 
 
+def verify_token(token: str) -> str:
+    try:
+        encoded, sig = token.split(".", 1)
+    except ValueError:
+        raise HTTPException(status_code=401, detail="Invalid token format")
+    expected = hmac.new(
+        SECRET_KEY.encode(), encoded.encode(), hashlib.sha256
+    ).hexdigest()
+    if not hmac.compare_digest(sig, expected):
+        raise HTTPException(status_code=401, detail="Invalid token signature")
+    payload = json.loads(base64.urlsafe_b64decode(encoded.encode()).decode())
+    if payload.get("exp", 0) < int(time.time()):
+        raise HTTPException(status_code=401, detail="Token expired")
+    return payload["sub"]
+
+
+def get_current_user(
+    credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
+) -> str:
+    if not credentials:
+        raise HTTPException(status_code=401, detail="Missing Bearer token")
+    return verify_token(credentials.credentials)
+
+
 class AuthRequest(BaseModel):
     email: str
     password: str
@@ -85,23 +111,3 @@ def login(data: AuthRequest, db: Session = Depends(get_db)):
     if not account or not verify_password(data.password, account.password_hash):
         raise HTTPException(status_code=401, detail="Invalid email or password")
     return {"access_token": create_token(account.email), "token_type": "bearer"}
-def verify_token(token: str) -> str:
-    try:
-        encoded, sig = token.split(".", 1)
-    except ValueError:
-        raise HTTPException(status_code=401, detail="Invalid token format")
-    expected = hmac.new(
-        SECRET_KEY.encode(), encoded.encode(), hashlib.sha256
-    ).hexdigest()
-    if not hmac.compare_digest(sig, expected):
-        raise HTTPException(status_code=401, detail="Invalid token signature")
-    payload = json.loads(base64.urlsafe_b64decode(encoded.encode()).decode())
-    if payload.get("exp", 0) < int(time.time()):
-        raise HTTPException(status_code=401, detail="Token expired")
-    return payload["sub"]
-
-def get_current_user(authorization: str = Header(None)) -> str:
-    if not authorization or not authorization.startswith("Bearer "):
-        raise HTTPException(status_code=401, detail="Missing Bearer token")
-    token = authorization.split(" ", 1)[1].strip()
-    return verify_token(token)
