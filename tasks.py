@@ -1,4 +1,3 @@
-@'
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
@@ -118,4 +117,4 @@ def delete_task(
         "message": f"Task with ID {task_id} deleted!",
         "deleted_by": current_user,
     }
-'@ | Set-Content -Encoding UTF8 tasks.py
+
