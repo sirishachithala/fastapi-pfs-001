@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, HTTPException
+@'
+from typing import Optional
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy import Boolean, Column, ForeignKey, Integer, String
 from sqlalchemy.orm import Session
@@ -30,12 +32,29 @@ class TaskCreate(BaseModel):
     completed: bool = False
 
 @router.get("/")
-def get_all_tasks(owner_id: int = None, db: Session = Depends(get_db)):
+def get_all_tasks(
+    owner_id: Optional[int] = None,
+    completed: Optional[bool] = None,
+    q: Optional[str] = None,
+    limit: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
+):
     query = db.query(TaskDB)
     if owner_id is not None:
         query = query.filter(TaskDB.owner_id == owner_id)
-    tasks = query.all()
-    return {"total": len(tasks), "tasks": tasks}
+    if completed is not None:
+        query = query.filter(TaskDB.completed == completed)
+    if q:
+        query = query.filter(TaskDB.title.ilike(f"%{q}%"))
+    total = query.count()
+    tasks = query.offset(offset).limit(limit).all()
+    return {
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+        "tasks": tasks,
+    }
 
 @router.post("/")
 def create_task(
@@ -99,3 +118,4 @@ def delete_task(
         "message": f"Task with ID {task_id} deleted!",
         "deleted_by": current_user,
     }
+'@ | Set-Content -Encoding UTF8 tasks.py
