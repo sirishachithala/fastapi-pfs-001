@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PFS-001 Task Manager</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 760px; margin: 28px auto; padding: 0 16px; background: #f6f8fa; color: #1f2328; }
+    .card { background: #fff; border: 1px solid #d0d7de; border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+    h1 { margin: 0 0 6px; font-size: 22px; }
+    h2 { margin: 0 0 10px; font-size: 16px; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+    input, select, button { padding: 8px 10px; border-radius: 6px; border: 1px solid #d0d7de; font-size: 14px; }
+    input { flex: 1; min-width: 140px; }
+    button { background: #0969da; color: #fff; border: none; cursor: pointer; font-weight: 600; }
+    button.secondary { background: #57606a; }
+    button.danger { background: #cf222e; }
+    button.ok { background: #1a7f37; }
+    .task { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #eaeef2; gap: 8px; }
+    .done { text-decoration: line-through; color: #6e7781; }
+    .status { font-size: 13px; color: #57606a; margin-top: 4px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>PFS-001 Full Stack Task Manager</h1>
+    <div class="status">Connected to live FastAPI backend · <a href="/docs">Open Swagger /docs</a></div>
+  </div>
+
+  <div class="card">
+    <h2>1. Auth (Register / Login)</h2>
+    <div class="row">
+      <input id="email" type="email" placeholder="Email (e.g. demo@example.com)" />
+      <input id="password" type="password" placeholder="Password" />
+      <button class="secondary" onclick="register()">Register</button>
+      <button onclick="login()">Login</button>
+    </div>
+    <div id="authStatus" class="status">Not logged in</div>
+  </div>
+
+  <div class="card">
+    <h2>2. Create Owner User</h2>
+    <div class="row">
+      <input id="userName" placeholder="Name (e.g. Sirisha)" />
+      <input id="userRole" placeholder="Role (e.g. PFS Intern)" />
+      <button onclick="createUser()">Add User</button>
+    </div>
+    <div id="userStatus" class="status"></div>
+  </div>
+
+  <div class="card">
+    <h2>3. Add Task (Protected Bearer Route)</h2>
+    <div class="row">
+      <input id="taskTitle" placeholder="Task title" />
+      <input id="ownerId" type="number" value="1" placeholder="Owner ID" />
+      <button class="ok" onclick="createTask()">Add Task</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>4. Tasks List (Search & Filter)</h2>
+    <div class="row">
+      <input id="searchQ" placeholder="Search title (q)..." />
+      <select id="filterDone">
+        <option value="">All statuses</option>
+        <option value="true">Completed</option>
+        <option value="false">Pending</option>
+      </select>
+      <button class="secondary" onclick="loadTasks()">Refresh</button>
+    </div>
+    <div id="tasksList"></div>
+  </div>
+
+  <script>
+    let token = localStorage.getItem("pfs_token") || "";
+    const authStatus = document.getElementById("authStatus");
+    if (token) authStatus.textContent = "Logged in (Bearer token ready)";
+
+    async function register() {
+      const email = document.getElementById("email").value.trim();
+      const password = document.getElementById("password").value;
+      const res = await fetch("/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password })
+      });
+      const data = await res.json();
+      authStatus.textContent = res.ok ? `Registered: ${data.email}` : (data.detail || "Register failed");
+    }
+
+    async function login() {
+      const email = document.getElementById("email").value.trim();
+      const password = document.getElementById("password").value;
+      const res = await fetch("/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password })
+      });
+      const data = await res.json();
+      if (res.ok && data.access_token) {
+        token = data.access_token;
+        localStorage.setItem("pfs_token", token);
+        authStatus.textContent = "Logged in (Bearer token saved)";
+      } else {
+        authStatus.textContent = data.detail || "Login failed";
+      }
+    }
+
+    async function createUser() {
+      const name = document.getElementById("userName").value.trim();
+      const role = document.getElementById("userRole").value.trim();
+      const res = await fetch("/users/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, role })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        document.getElementById("ownerId").value = data.user.id;
+        document.getElementById("userStatus").textContent = `Created user #${data.user.id}: ${data.user.name}`;
+      } else {
+        document.getElementById("userStatus").textContent = data.detail || "User creation failed";
+      }
+    }
+
+    async function createTask() {
+      const title = document.getElementById("taskTitle").value.trim();
+      const owner_id = Number(document.getElementById("ownerId").value);
+      const res = await fetch("/tasks/", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${token}`
+        },
+        body: JSON.stringify({ title, owner_id, completed: false })
+      });
+      if (res.ok) {
+        document.getElementById("taskTitle").value = "";
+        loadTasks();
+      } else {
+        const err = await res.json();
+        alert(err.detail || "Login first and check Owner ID");
+      }
+    }
+
+    async function toggleTask(task) {
+      const res = await fetch(`/tasks/${task.id}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          title: task.title,
+          owner_id: task.owner_id,
+          completed: !task.completed
+        })
+      });
+      if (res.ok) loadTasks();
+    }
+
+    async function deleteTask(id) {
+      const res = await fetch(`/tasks/${id}`, {
+        method: "DELETE",
+        headers: { "Authorization": `Bearer ${token}` }
+      });
+      if (res.ok) loadTasks();
+    }
+
+    async function loadTasks() {
+      const params = new URLSearchParams();
+      const q = document.getElementById("searchQ").value.trim();
+      const done = document.getElementById("filterDone").value;
+      if (q) params.set("q", q);
+      if (done) params.set("completed", done);
+      const res = await fetch(`/tasks/?${params.toString()}`);
+      const data = await res.json();
+      const list = document.getElementById("tasksList");
+      list.innerHTML = "";
+      (data.tasks || []).forEach(t => {
+        const row = document.createElement("div");
+        row.className = "task";
+        const label = document.createElement("span");
+        label.className = t.completed ? "done" : "";
+        label.textContent = `#${t.id} ${t.title} (Owner ${t.owner_id})`;
+        const actions = document.createElement("div");
+        actions.className = "row";
+        const toggleBtn = document.createElement("button");
+        toggleBtn.className = "ok";
+        toggleBtn.textContent = t.completed ? "Undo" : "Done";
+        toggleBtn.onclick = () => toggleTask(t);
+        const delBtn = document.createElement("button");
+        delBtn.className = "danger";
+        delBtn.textContent = "Delete";
+        delBtn.onclick = () => deleteTask(t.id);
+        actions.append(toggleBtn, delBtn);
+        row.append(label, actions);
+        list.appendChild(row);
+      });
+    }
+
+    loadTasks();
+  </script>
+</body>
+</html>
