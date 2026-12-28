@@ -85,6 +85,44 @@ class TestFastAPIApp(unittest.TestCase):
         deleted_user = client.delete(f"/users/{owner_id}")
         self.assertEqual(deleted_user.status_code, 200)
 
+    def test_tasks_search_and_pagination(self):
+        email = f"search_{int(time.time())}@example.com"
+        password = "strongpassword123"
+        client.post("/auth/register", json={"email": email, "password": password})
+        token = client.post(
+            "/auth/login", json={"email": email, "password": password}
+        ).json()["access_token"]
+        headers = {"Authorization": f"Bearer {token}"}
+
+        owner_id = client.post(
+            "/users/", json={"name": "Search Owner", "role": "Backend"}
+        ).json()["user"]["id"]
+
+        t1 = client.post(
+            "/tasks/",
+            json={"title": "Deploy FastAPI service", "owner_id": owner_id, "completed": True},
+            headers=headers,
+        ).json()["task"]["id"]
+        t2 = client.post(
+            "/tasks/",
+            json={"title": "Write FastAPI tests", "owner_id": owner_id, "completed": False},
+            headers=headers,
+        ).json()["task"]["id"]
+
+        searched = client.get(
+            f"/tasks/?owner_id={owner_id}&q=fastapi&completed=true&limit=1&offset=0"
+        )
+        self.assertEqual(searched.status_code, 200)
+        body = searched.json()
+        self.assertEqual(body["total"], 1)
+        self.assertEqual(body["limit"], 1)
+        self.assertEqual(body["offset"], 0)
+        self.assertEqual(len(body["tasks"]), 1)
+
+        client.delete(f"/tasks/{t1}", headers=headers)
+        client.delete(f"/tasks/{t2}", headers=headers)
+        client.delete(f"/users/{owner_id}")
+
     def test_auth_register_and_login(self):
         email = f"intern_{int(time.time())}@example.com"
         password = "strongpassword123"
@@ -107,3 +145,4 @@ class TestFastAPIApp(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
