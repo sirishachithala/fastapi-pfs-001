@@ -1,6 +1,6 @@
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, validator
 from sqlalchemy import Boolean, Column, ForeignKey, Integer, String
 from sqlalchemy.orm import Session
 from auth import get_current_user
@@ -117,4 +117,15 @@ def delete_task(
         "message": f"Task with ID {task_id} deleted!",
         "deleted_by": current_user,
     }
+class TaskCreate(BaseModel):
+    title: str
+    owner_id: int
+    completed: bool = False
+
+    @validator("title")
+    def title_must_not_be_blank(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Task title cannot be empty")
+        return cleaned
 
