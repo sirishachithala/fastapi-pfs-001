@@ -3,9 +3,9 @@
 FastAPI backend and browser UI built with SQLAlchemy ORM, SQLite persistence, relational CRUD endpoints, salted PBKDF2 authentication, HMAC-SHA256 signed Bearer tokens, input validation, automated tests, and GitHub Actions CI.
 
 ## Live Deployment
-- Web App UI (Task Manager): https:fastapi-pfs-001./onrender.com/app
-- Interactive Docs (Swagger UI): https:fastapi-pfs-001./onrender.com/docs
-- API Base URL: https:fastapi-pfs-001./onrender.com
+- Web App UI (Task Manager): https:fastapi-pfs-001.onrender.com/app
+- Interactive Docs (Swagger UI): https:fastapi-pfs-001.onrender.com/docs
+- API Base URL: https:fastapi-pfs-001.onrender.com
 
 ## Endpoints
 - `GET /` — API health message
