@@ -46,6 +46,13 @@ class TestFastAPIApp(unittest.TestCase):
         ).json()["access_token"]
         headers = {"Authorization": f"Bearer {token}"}
 
+        blank = client.post(
+            "/tasks/",
+            json={"title": "   ", "owner_id": 1, "completed": False},
+            headers=headers,
+        )
+        self.assertEqual(blank.status_code, 422)
+
         missing_owner = client.post(
             "/tasks/",
             json={"title": "Orphan task", "owner_id": 999999, "completed": False},
@@ -145,4 +152,3 @@ class TestFastAPIApp(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-
