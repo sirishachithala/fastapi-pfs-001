@@ -30,6 +30,13 @@ class TaskCreate(BaseModel):
     owner_id: int
     completed: bool = False
 
+    @validator("title")
+    def title_must_not_be_blank(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Task title cannot be empty")
+        return cleaned
+
 @router.get("/")
 def get_all_tasks(
     owner_id: Optional[int] = None,
@@ -117,15 +124,3 @@ def delete_task(
         "message": f"Task with ID {task_id} deleted!",
         "deleted_by": current_user,
     }
-class TaskCreate(BaseModel):
-    title: str
-    owner_id: int
-    completed: bool = False
-
-    @validator("title")
-    def title_must_not_be_blank(cls, value: str) -> str:
-        cleaned = value.strip()
-        if not cleaned:
-            raise ValueError("Task title cannot be empty")
-        return cleaned
-
