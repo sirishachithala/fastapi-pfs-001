@@ -130,6 +130,34 @@ class TestFastAPIApp(unittest.TestCase):
         client.delete(f"/tasks/{t2}", headers=headers)
         client.delete(f"/users/{owner_id}")
 
+    def test_delete_user_cascades_tasks(self):
+        email = f"cascade_{int(time.time())}@example.com"
+        password = "strongpassword123"
+        client.post("/auth/register", json={"email": email, "password": password})
+        token = client.post(
+            "/auth/login", json={"email": email, "password": password}
+        ).json()["access_token"]
+        headers = {"Authorization": f"Bearer {token}"}
+
+        owner_id = client.post(
+            "/users/", json={"name": "Cascade Owner", "role": "Backend"}
+        ).json()["user"]["id"]
+
+        created = client.post(
+            "/tasks/",
+            json={"title": "Owned task", "owner_id": owner_id, "completed": False},
+            headers=headers,
+        )
+        self.assertEqual(created.status_code, 200)
+
+        deleted = client.delete(f"/users/{owner_id}")
+        self.assertEqual(deleted.status_code, 200)
+        self.assertEqual(deleted.json()["deleted_tasks"], 1)
+
+        remaining = client.get(f"/tasks/?owner_id={owner_id}")
+        self.assertEqual(remaining.status_code, 200)
+        self.assertEqual(remaining.json()["total"], 0)
+
     def test_auth_register_and_login(self):
         email = f"intern_{int(time.time())}@example.com"
         password = "strongpassword123"
